@@ -209,8 +209,42 @@ class PoolTests(unittest.TestCase):
         frame = pool.pin(1, load_id(1), ok_flush)
         editor = pool.bytes_mut(frame)
         pool.unpin(frame)
-        with self.assertRaises(NotPinned):
+        with self.assertRaises(BadFrame):
             editor[0] = 1
+
+    def test_editor_cannot_resize_fixed_page_buffer(self) -> None:
+        pool = Pool(32, 1)
+        frame = pool.pin(1, load_id(1), ok_flush)
+        editor = pool.bytes_mut(frame)
+
+        with self.assertRaises(ValueError):
+            editor[:] = b"short"
+        self.assertEqual(len(bytes(editor)), 32)
+        self.assertEqual(len(pool.bytes(frame)), 32)
+
+    def test_old_editor_stays_invalid_after_the_page_is_repinned(self) -> None:
+        pool = Pool(32, 1)
+        frame = pool.pin(1, load_id(1), ok_flush)
+        editor = pool.bytes_mut(frame)
+        pool.unpin(frame)
+
+        repinned = pool.pin(1, load_id(1), ok_flush)
+        with self.assertRaises(BadFrame):
+            editor[0] = 7
+        self.assertEqual(len(pool.bytes(repinned)), 32)
+        pool.unpin(repinned)
+
+    def test_load_callback_cannot_resize_resident_frame(self) -> None:
+        pool = Pool(32, 1)
+        resident = pool.pin(1, load_id(1), ok_flush)
+
+        def resize(buf: bytearray) -> None:
+            buf[:] = b"too short"
+
+        with self.assertRaises(LoadFailed):
+            pool.pin(2, resize, ok_flush)
+        self.assertEqual(pool.page_id(resident), 1)
+        self.assertEqual(len(pool.bytes(resident)), 32)
 
     def test_disk_oracle_under_a_fixed_schedule(self) -> None:
         """A tiny disk is the source of truth. The pool may not invent bytes."""
