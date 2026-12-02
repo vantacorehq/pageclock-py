@@ -55,6 +55,42 @@ class _Frame:
         self.dirty = False
         self.referenced = False
         self.buf = bytearray(page_size)
+        self.generation = 0
+
+
+class _PageEditor:
+    """Generation-checked mutable view that cannot write into a reused frame."""
+
+    __slots__ = ("_pool", "_index", "_page", "_generation")
+
+    def __init__(self, pool: "Pool", index: int, frame: _Frame) -> None:
+        self._pool = pool
+        self._index = index
+        self._page = frame.page
+        self._generation = frame.generation
+
+    def _buffer(self) -> bytearray:
+        frame = self._pool._occupied(self._index)
+        if frame.page != self._page or frame.generation != self._generation:
+            raise BadFrame
+        if frame.pins == 0:
+            raise NotPinned
+        return frame.buf
+
+    def __len__(self) -> int:
+        return len(self._buffer())
+
+    def __getitem__(self, key):
+        return self._buffer()[key]
+
+    def __setitem__(self, key, value) -> None:
+        self._buffer()[key] = value
+
+    def __iter__(self):
+        return iter(self._buffer())
+
+    def __bytes__(self) -> bytes:
+        return bytes(self._buffer())
 
 
 class Pool:
@@ -145,6 +181,7 @@ class Pool:
             raise
 
         replaced = frame.page
+        frame.generation += 1
         frame.buf[:] = self._scratch
         frame.page = page_id
         frame.pins = 1
@@ -176,17 +213,19 @@ class Pool:
         assert page is not None
         return page
 
-    def bytes(self, frame: int) -> memoryview:
-        """Read-only view of a resident page. The frame need not be pinned."""
-        view = memoryview(self._occupied(frame).buf)
-        return view.toreadonly()
+    def bytes(self, frame: int) -> bytes:
+        """Immutable snapshot of a resident page. The frame need not be pinned."""
+        return bytes(self._occupied(frame).buf)
 
-    def bytes_mut(self, frame: int) -> bytearray:
-        """Live buffer of a pinned page. Marks the page dirty."""
+    def bytes_mut(self, frame: int) -> _PageEditor:
+        """Generation-checked mutable view of a pinned page. Marks it dirty.
+
+        The returned editor becomes invalid after unpinning or frame reuse.
+        """
         slot = self._pinned(frame)
         slot.dirty = True
         slot.referenced = True
-        return slot.buf
+        return _PageEditor(self, frame, slot)
 
     def seal(self, frame: int) -> None:
         """Write CRC-32 of ``buf[:-4]`` into the last four bytes. Marks dirty."""
