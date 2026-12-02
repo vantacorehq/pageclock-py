@@ -84,7 +84,16 @@ class _PageEditor:
         return self._buffer()[key]
 
     def __setitem__(self, key, value) -> None:
-        self._buffer()[key] = value
+        buffer = self._buffer()
+        if isinstance(key, slice):
+            replacement = bytes(value)
+            start, stop, step = key.indices(len(buffer))
+            expected = len(range(start, stop, step))
+            if len(replacement) != expected:
+                raise ValueError("page editors cannot resize a fixed-size frame")
+            buffer[key] = replacement
+        else:
+            buffer[key] = value
 
     def __iter__(self):
         return iter(bytes(self._buffer()))
@@ -179,6 +188,8 @@ class Pool:
             load(self._scratch)
         except LoadFailed:
             raise
+        if len(self._scratch) != self._page_size:
+            raise LoadFailed("load callback resized the fixed-size page buffer")
 
         replaced = frame.page
         frame.generation += 1
@@ -198,6 +209,9 @@ class Pool:
         if slot.page is None or slot.pins == 0:
             raise NotPinned
         slot.pins -= 1
+        if slot.pins == 0:
+            # Editors are leases tied to a pin lifetime, not merely a page id.
+            slot.generation += 1
 
     def mark_dirty(self, frame: int) -> None:
         self._pinned(frame).dirty = True
