@@ -87,7 +87,7 @@ class _PageEditor:
         self._buffer()[key] = value
 
     def __iter__(self):
-        return iter(self._buffer())
+        return iter(bytes(self._buffer()))
 
     def __bytes__(self) -> bytes:
         return bytes(self._buffer())
