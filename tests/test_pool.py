@@ -25,6 +25,17 @@ def ok_flush(_page_id: int, _image: bytes) -> None:
 
 
 class PoolTests(unittest.TestCase):
+    def test_constructor_and_page_identifiers_are_strict(self) -> None:
+        for page_size, frames in ((True, 1), (32, True), (32, 0)):
+            with self.assertRaises(ValueError):
+                Pool(page_size, frames)
+        pool = Pool(32, 1)
+        for page_id in (None, -1, True, 1.5):
+            with self.assertRaises(ValueError):
+                pool.pin(page_id, load_id(1), ok_flush)
+        with self.assertRaises(TypeError):
+            pool.pin(1, None, ok_flush)
+
     def test_crc_known_answer(self) -> None:
         self.assertEqual(crc32(b"123456789"), 0xCBF43926)
         self.assertEqual(crc32(b""), 0)
