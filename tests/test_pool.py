@@ -191,6 +191,27 @@ class PoolTests(unittest.TestCase):
         with self.assertRaises(TypeError):
             view[0] = 1
 
+    def test_read_snapshot_and_mutable_editor_cannot_corrupt_reused_frame(self) -> None:
+        pool = Pool(32, 1)
+        frame = pool.pin(1, load_id(1), ok_flush)
+        snapshot = pool.bytes(frame)
+        editor = pool.bytes_mut(frame)
+        editor[:4] = b"safe"
+        pool.unpin(frame)
+        frame = pool.pin(2, load_id(2), ok_flush)
+        self.assertEqual(snapshot[:8], (1).to_bytes(8, "little"))
+        self.assertEqual(pool.bytes(frame)[:8], (2).to_bytes(8, "little"))
+        with self.assertRaises(BadFrame):
+            editor[0] = 0xFF
+
+    def test_mutable_editor_expires_when_page_is_unpinned(self) -> None:
+        pool = Pool(32, 1)
+        frame = pool.pin(1, load_id(1), ok_flush)
+        editor = pool.bytes_mut(frame)
+        pool.unpin(frame)
+        with self.assertRaises(NotPinned):
+            editor[0] = 1
+
     def test_disk_oracle_under_a_fixed_schedule(self) -> None:
         """A tiny disk is the source of truth. The pool may not invent bytes."""
         pool = Pool(64, 3)
