@@ -47,7 +47,7 @@ class Stats:
 
 
 class _Frame:
-    __slots__ = ("page", "pins", "dirty", "referenced", "buf")
+    __slots__ = ("page", "pins", "dirty", "referenced", "buf", "generation")
 
     def __init__(self, page_size: int) -> None:
         self.page: int | None = None
