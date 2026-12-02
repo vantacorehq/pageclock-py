@@ -82,9 +82,9 @@ class Pool:
     )
 
     def __init__(self, page_size: int, frames: int) -> None:
-        if frames < 1:
-            raise ValueError("pageclock needs at least one frame")
-        if page_size < 8:
+        if not isinstance(frames, int) or isinstance(frames, bool) or frames < 1:
+            raise ValueError("pageclock needs a positive integer frame count")
+        if not isinstance(page_size, int) or isinstance(page_size, bool) or page_size < 8:
             raise ValueError("pageclock pages must be at least 8 bytes")
         self._page_size = page_size
         self._frames = [_Frame(page_size) for _ in range(frames)]
@@ -116,6 +116,10 @@ class Pool:
         flush: Callable[[int, bytes], None],
     ) -> int:
         """Pin ``page_id``, loading it when it is not resident. Returns the frame index."""
+        if not isinstance(page_id, int) or isinstance(page_id, bool) or page_id < 0:
+            raise ValueError("page_id must be a non-negative integer")
+        if not callable(load) or not callable(flush):
+            raise TypeError("load and flush must be callable")
         found = self._find(page_id)
         if found is not None:
             frame = self._frames[found]
@@ -205,7 +209,7 @@ class Pool:
         return None
 
     def _slot(self, index: int) -> _Frame:
-        if index < 0 or index >= len(self._frames):
+        if not isinstance(index, int) or isinstance(index, bool) or index < 0 or index >= len(self._frames):
             raise BadFrame
         return self._frames[index]
 
