@@ -86,6 +86,8 @@ class _PageEditor:
     def __setitem__(self, key, value) -> None:
         buffer = self._buffer()
         if isinstance(key, slice):
+            if isinstance(value, int):
+                raise TypeError("slice assignment requires an iterable of byte values")
             replacement = bytes(value)
             start, stop, step = key.indices(len(buffer))
             expected = len(range(start, stop, step))
