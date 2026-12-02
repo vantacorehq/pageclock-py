@@ -12,10 +12,10 @@ Postgres shared buffers and the InnoDB buffer pool are this clock with a machine
 
 ## Contract
 
-* Fixed frames. `page_size >= 8`, `frames >= 1`. No allocation after `Pool(...)` beyond the frame table itself.
+* Fixed frames. `page_size >= 8`, `frames >= 1`. The page buffers are fixed-size; requesting a read snapshot or mutable editor creates a Python object.
 * A hit bumps the pin count and sets the reference bit.
 * A miss takes a free frame, else walks from the clock hand. Pinned frames are skipped. A referenced unpinned frame loses the bit and survives once.
-* `bytes_mut` marks the frame dirty. Eviction calls `flush(page_id, snapshot)` before reuse. The snapshot is `bytes`, not a live view.
+* `bytes(frame)` returns an immutable snapshot. `bytes_mut(frame)` returns a generation-checked editor that marks the frame dirty and expires after unpinning or frame reuse. Eviction calls `flush(page_id, snapshot)` before reuse.
 * `FlushFailed` leaves the resident page in place, still dirty.
 * `LoadFailed` does not evict. A page that was flushed first stays resident and clean.
 * `seal` / `verify` use ISO-HDLC CRC-32 (`zlib.crc32`). `crc32(b"123456789") == 0xCBF43926`.
@@ -49,7 +49,7 @@ pool.unpin(frame)
 python -m unittest discover -s tests -v
 ```
 
-The suite is the Rust suite plus a read-only memoryview check and a 500-step schedule against an in-memory disk (`random.Random(0xC10C)`). Clean frames must match the last durable image. A refused flush must not invent a new resident page.
+The suite is the Rust suite plus immutable-snapshot and stale-editor lifetime checks, and a 500-step schedule against an in-memory disk (`random.Random(0xC10C)`). Clean frames must match the last durable image. A refused flush must not invent a new resident page.
 
 ## License
 
