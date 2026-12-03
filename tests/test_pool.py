@@ -237,6 +237,7 @@ class PoolTests(unittest.TestCase):
     def test_load_callback_cannot_resize_resident_frame(self) -> None:
         pool = Pool(32, 1)
         resident = pool.pin(1, load_id(1), ok_flush)
+        pool.unpin(resident)
 
         def resize(buf: bytearray) -> None:
             buf[:] = b"too short"
